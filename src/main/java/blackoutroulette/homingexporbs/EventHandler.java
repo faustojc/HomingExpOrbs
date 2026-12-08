@@ -1,26 +1,30 @@
 package blackoutroulette.homingexporbs;
 
 import blackoutroulette.homingexporbs.entitys.EntityHomingExpOrb;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.EntityXPOrb;
-import net.minecraft.world.World;
-import net.minecraftforge.event.entity.EntityJoinWorldEvent;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.EventPriority;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
-@Mod.EventBusSubscriber
+@Mod.EventBusSubscriber(modid = Constants.MODID)
 public class EventHandler {
 
 	@SubscribeEvent(priority = EventPriority.LOWEST)
-	public static void onEntityXpOrbSpawn(EntityJoinWorldEvent event) {
+	public static void onEntityXpOrbSpawn(EntityJoinLevelEvent event) {
 		final Entity e = event.getEntity();
-		final World w = event.getWorld();
-		if (w.isRemote || e == null || e.world.isRemote || e.getClass() != EntityXPOrb.class) {
+		final Level w = event.getLevel();
+		// orbs loaded from disk are left alone: Forge warns that adding entities during chunk load can deadlock
+		if (w.isClientSide || event.loadedFromDisk() || e.getClass() != ExperienceOrb.class) {
 			return;
 		}
 
-		w.spawnEntity(new EntityHomingExpOrb((EntityXPOrb) e));
-		event.setCanceled(true);
+		// only drop the vanilla orb if the replacement actually joined, otherwise its XP would be lost
+		if (w.addFreshEntity(new EntityHomingExpOrb((ExperienceOrb) e))) {
+			e.discard();
+			event.setCanceled(true);
+		}
 	}
 }

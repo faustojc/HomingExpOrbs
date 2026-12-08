@@ -1,29 +1,37 @@
 package blackoutroulette.homingexporbs;
 
 import blackoutroulette.homingexporbs.entitys.EntityHomingExpOrb;
-import blackoutroulette.homingexporbs.render.RenderHomingExpOrbFactory;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.fml.client.registry.RenderingRegistry;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.Mod.EventHandler;
-import net.minecraftforge.fml.common.Mod.Instance;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import net.minecraftforge.fml.common.registry.EntityRegistry;
-import net.minecraftforge.fml.relauncher.Side;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
 
-@Mod(modid = Constants.MODID, name = Constants.NAME, version = Constants.VERSION)
+@Mod(Constants.MODID)
 public class HomingExpOrbs {
-	@Instance
-	public static HomingExpOrbs instance;
+	public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES,
+			Constants.MODID);
+	public static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister
+			.create(ForgeRegistries.PARTICLE_TYPES, Constants.MODID);
 
-	@EventHandler
-	public void preInit(FMLPreInitializationEvent event) {
-		EntityRegistry.registerModEntity(new ResourceLocation(Constants.MODID + ":" + "homingexporb"),
-				EntityHomingExpOrb.class, "homingexporb", 0, HomingExpOrbs.instance, Constants.HOMING_RANGE, 1, true);
+	// tracking range 64 blocks (4 chunks), update every tick, velocity updates on
+	public static final RegistryObject<EntityType<EntityHomingExpOrb>> HOMING_EXP_ORB = ENTITIES.register("homingexporb",
+			() -> EntityType.Builder.<EntityHomingExpOrb>of(EntityHomingExpOrb::new, MobCategory.MISC)
+					.sized(Constants.SIZE, Constants.SIZE).clientTrackingRange(Constants.HOMING_RANGE / 16)
+					.updateInterval(1).setShouldReceiveVelocityUpdates(true)
+					.build(Constants.MODID + ":homingexporb"));
 
-		if (event.getSide() == Side.CLIENT) {
-			RenderingRegistry.registerEntityRenderingHandler(EntityHomingExpOrb.class,
-					RenderHomingExpOrbFactory.INSTANCE);
-		}
+	public static final RegistryObject<SimpleParticleType> RAINBOW = PARTICLES.register("rainbow",
+			() -> new SimpleParticleType(false));
+
+	public HomingExpOrbs() {
+		final IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
+		ENTITIES.register(bus);
+		PARTICLES.register(bus);
 	}
 }

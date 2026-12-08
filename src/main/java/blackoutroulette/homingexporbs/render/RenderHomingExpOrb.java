@@ -1,79 +1,83 @@
 package blackoutroulette.homingexporbs.render;
 
-import javax.vecmath.Vector3d;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 import blackoutroulette.homingexporbs.Constants;
+import blackoutroulette.homingexporbs.HomingExpOrbs;
 import blackoutroulette.homingexporbs.entitys.EntityHomingExpOrb;
 import blackoutroulette.homingexporbs.particles.ParticleRainbow;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.Particle;
-import net.minecraft.client.renderer.culling.ICamera;
-import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.client.renderer.entity.RenderXPOrb;
-import net.minecraft.entity.item.EntityXPOrb;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.ExperienceOrbRenderer;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
-@SideOnly(Side.CLIENT)
-public class RenderHomingExpOrb extends RenderXPOrb {
+@Mod.EventBusSubscriber(modid = Constants.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+public class RenderHomingExpOrb extends ExperienceOrbRenderer {
 
-	public static final ParticleRainbow.Factory FACTORY = new ParticleRainbow.Factory();
+	protected RenderHomingExpOrb(EntityRendererProvider.Context context) {
+		super(context);
+	}
 
-	protected RenderHomingExpOrb(RenderManager renderManager) {
-		super(renderManager);
+	@SubscribeEvent
+	public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+		event.registerEntityRenderer(HomingExpOrbs.HOMING_EXP_ORB.get(), RenderHomingExpOrb::new);
+	}
+
+	@SubscribeEvent
+	public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
+		event.registerSpriteSet(HomingExpOrbs.RAINBOW.get(), ParticleRainbow.Factory::new);
 	}
 
 	@Override
-	public void doRender(EntityXPOrb en, double x, double y, double z, float entityYaw, float partialTicks) {
-		super.doRender(en, x, y - 0.2F, z, entityYaw, partialTicks);
+	public void render(ExperienceOrb en, float entityYaw, float partialTicks, PoseStack poseStack,
+			MultiBufferSource buffer, int packedLight) {
+		poseStack.pushPose();
+		poseStack.translate(0.0F, -0.2F, 0.0F);
+		super.render(en, entityYaw, partialTicks, poseStack, buffer, packedLight);
+		poseStack.popPose();
 		final EntityHomingExpOrb e = (EntityHomingExpOrb) en;
 
-
-		final int ps = Minecraft.getMinecraft().gameSettings.particleSetting;
+		final Minecraft mc = Minecraft.getInstance();
+		final int ps = mc.options.particles().get().getId();
 		if(ps > 1){
 			return; // minimal particles case
 		}
-		if (x * x + y * y + z * z > 1024.0D) {
+		if (entityRenderDispatcher.distanceToSqr(e) > 1024.0D) {
 			e.lastParticlePos = null; // restart trail when back in range
 			return;
 		}
 		final int particleDistance = Constants.PARTICLE_DISTANCE[ps];
 
-		Vector3d lastPos;
 		if(e.lastParticlePos == null) {
-			lastPos = new Vector3d(e.prevPosX, e.prevPosY, e.prevPosZ);
-			e.lastParticlePos = lastPos;
-		}else{
-			lastPos = e.lastParticlePos;
+			e.lastParticlePos = new Vec3(e.xo, e.yo, e.zo);
 		}
+		final Vec3 lastPos = e.lastParticlePos;
 
-		final Vector3d currentPos = new Vector3d(e.posX, e.posY, e.posZ);
-
-		Vector3d lastPosDiff = new Vector3d();
-		lastPosDiff.sub(currentPos, lastPos);
-		lastPosDiff.scale(partialTicks);
+		Vec3 lastPosDiff = e.position().subtract(lastPos).scale(partialTicks);
 		final double positionDist = lastPosDiff.length();
 		final int newParticles = (int)(positionDist / particleDistance);
-		lastPosDiff.scale(particleDistance / positionDist);
+		lastPosDiff = lastPosDiff.scale(particleDistance / positionDist);
 
-		Vector3d v;
 		for (int i = 0; i < newParticles; ++i) {
-			v = new Vector3d(lastPosDiff);
-			v.scale(i+1);
-			v.add(lastPos);
+			final Vec3 v = lastPosDiff.scale(i + 1).add(lastPos);
 			e.lastParticlePos = v;
-			final Particle p = FACTORY.createParticle(0, e.world, v.x, v.y, v.z, 0, 0, 0);
-			Minecraft.getMinecraft().effectRenderer.addEffect(p);
+			// direct to the engine (like 1.12 effectRenderer.addEffect), bypassing LevelRenderer's extra thinning
+			mc.particleEngine.createParticle(HomingExpOrbs.RAINBOW.get(), v.x, v.y, v.z, 0, 0, 0);
 		}
 	}
 
 	@Override
-	public boolean shouldRender(EntityXPOrb e, ICamera camera, double camX, double camY, double camZ) {
-		AxisAlignedBB bb = e.getRenderBoundingBox();
-
-		return ((EntityHomingExpOrb) e).isActive() && camera.isBoundingBoxInFrustum(bb)
-				&& e.getDistance(camX, camY, camZ) <= Constants.HOMING_RANGE;
+	public boolean shouldRender(ExperienceOrb e, Frustum frustum, double camX, double camY, double camZ) {
+		return ((EntityHomingExpOrb) e).isActive() && frustum.isVisible(e.getBoundingBoxForCulling().inflate(0.5D))
+				&& e.distanceToSqr(camX, camY, camZ) <= Constants.HOMING_RANGE * Constants.HOMING_RANGE;
 	}
 
 }

@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0"
+
+[[mods]]
+modId="homingexporbs"
+version="${file.jarVersion}"
+displayName="Homing Experience Orbs"
+displayURL="https://www.curseforge.com/minecraft/mc-mods/homing-exp-orbs"
+logoFile="assets/homingexporbs/logo.png"
+authors="BlackoutRoulette"
+description='''Makes experience orbs fly towards you.'''
+
+[[dependencies.homingexporbs]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.homingexporbs]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

@@ -1,61 +1,74 @@
 package blackoutroulette.homingexporbs.particles;
 
-import java.awt.Color;
-
 import blackoutroulette.homingexporbs.Constants;
-import net.minecraft.client.particle.IParticleFactory;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.particle.ParticleSpell;
-import net.minecraft.world.World;
-import net.minecraftforge.fml.relauncher.Side;
-import net.minecraftforge.fml.relauncher.SideOnly;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.util.Mth;
 
-@SideOnly(Side.CLIENT)
-public class ParticleRainbow extends ParticleSpell {
+// SpellParticle's constructor is package-private in 1.20, so extend its parent and keep the bits 1.12 relied on
+public class ParticleRainbow extends TextureSheetParticle {
 
-	public static final int baseTextureIndex = 151;
+	private final SpriteSet sprites;
 
-	protected ParticleRainbow(World worldIn, double xCoordIn, double yCoordIn, double zCoordIn, double p_i1229_8_,
-			double ySpeed, double p_i1229_12_) {
-		super(worldIn, xCoordIn, yCoordIn, zCoordIn, p_i1229_8_, ySpeed, p_i1229_12_);
-		this.setParticleTextureIndex(baseTextureIndex);
-		this.setMaxAge(Constants.PARTICLE_LIFETIME);
+	protected ParticleRainbow(ClientLevel level, double xCoordIn, double yCoordIn, double zCoordIn, SpriteSet sprites) {
+		super(level, xCoordIn, yCoordIn, zCoordIn);
+		this.sprites = sprites;
+		this.quadSize *= 0.75F; // as SpellParticle
+		this.lifetime = Constants.PARTICLE_LIFETIME;
+		updateSprite();
 		setColor();
 	}
 
 	protected void setColor() {
-		final float hue = ((float)Math.sin(world.getWorldTime() * Constants.COLOR_STEP) + 1F) / 2F;
-		final Color c = Color.getHSBColor(hue, 1.0F, 1.0F);
-		setRBGColorF(c.getRed() / 255F, c.getGreen() / 255F, c.getBlue() / 255F);
-		setAlphaF(Constants.COLOR_ALPHA);
+		final float hue = ((float)Math.sin(level.getDayTime() * Constants.COLOR_STEP) + 1F) / 2F;
+		// wrap 1.0 to 0.0 like java.awt.Color.getHSBColor (hsvToRgb(1.0) would give yellow)
+		final int c = Mth.hsvToRgb(hue % 1.0F, 1.0F, 1.0F);
+		setColor((c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F);
+		setAlpha(Constants.COLOR_ALPHA);
+	}
+
+	/**
+	 * rainbow.json lists spell_7..spell_0 (old indices 151..144); age N picks entry N, as 1.12's 151 - age.
+	 */
+	protected void updateSprite() {
+		setSprite(sprites.get(this.age, this.lifetime - 1));
 	}
 
 	@Override
-	public void onUpdate() {
-		this.prevPosX = this.posX;
-		this.prevPosY = this.posY;
-		this.prevPosZ = this.posZ;
+	public void tick() {
+		this.xo = this.x;
+		this.yo = this.y;
+		this.zo = this.z;
 
-		this.setParticleTextureIndex(baseTextureIndex - (int) (this.particleMaxAge / 8 * this.particleAge));
+		updateSprite();
 
-		this.particleAge++;
-		if (this.particleAge >= this.particleMaxAge) {
-			this.setExpired();
+		this.age++;
+		if (this.age >= this.lifetime) {
+			this.remove();
 		}
 	}
 
 	@Override
-	public boolean shouldDisableDepth() {
-		return false;
+	public ParticleRenderType getRenderType() {
+		return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
 	}
 
-	@SideOnly(Side.CLIENT)
-	public static class Factory implements IParticleFactory {
+	public static class Factory implements ParticleProvider<SimpleParticleType> {
+		private final SpriteSet sprites;
+
+		public Factory(SpriteSet sprites) {
+			this.sprites = sprites;
+		}
 
 		@Override
-		public Particle createParticle(int particleID, World w, double x, double y, double z, double xSpeed,
-				double ySpeed, double zSpeed, int... opt) {
-			return new ParticleRainbow(w, x, y, z, xSpeed, ySpeed, zSpeed);
+		public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z,
+				double xSpeed, double ySpeed, double zSpeed) {
+			return new ParticleRainbow(level, x, y, z, sprites);
 		}
 	}
 }
